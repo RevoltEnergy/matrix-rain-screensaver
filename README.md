@@ -4,7 +4,7 @@ Falling katakana in three font sizes, with flickering characters, pale green lea
 
 ![Matrix Rain preview showing falling green katakana in three sizes](docs/matrix-rain.gif)
 
-[Downloads](https://github.com/RevoltEnergy/matrix-rain-screensaver/releases/latest) · [Інструкція українською](README.uk.md)
+[Downloads](https://github.com/RevoltEnergy/matrix-rain-screensaver/releases/latest) · [Інструкція українською](README.uk.md) · [MIT license](LICENSE) · [Code signing policy](CODE_SIGNING.md)
 
 | Platform | File | Mode |
 | --- | --- | --- |
@@ -67,6 +67,12 @@ Press a key or click the window to exit. A Wayland session can run the standalon
 4. Reopen settings, select **Matrix Rain**, then select the option to run only one screen saver. Set the idle time and add `xscreensaver` to Login/Startup Applications if it does not already start with your session.
 
 [XScreenSaver manual](https://manpages.debian.org/unstable/xscreensaver/xscreensaver.1.en.html)
+
+## Uninstall
+
+- **Windows**. In Screen Saver Settings, select **(None)** or another screen saver and click **Apply**. Then delete the installed `.scr` from the folder where you kept it.
+- **macOS**. Select another screen saver in System Settings, then move **Matrix Rain.saver** from `~/Library/Screen Savers/` to the Trash if it was installed for your user.
+- **Linux**. If you configured XScreenSaver, select another screen saver and remove the Matrix Rain entry you added to `~/.xscreensaver`. Remove the copy at `~/.local/bin/matrix-rain` if you installed it there. For standalone use, delete the extracted files.
 
 ## Build from source
 

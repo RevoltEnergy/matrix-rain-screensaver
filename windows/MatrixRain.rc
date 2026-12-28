@@ -16,6 +16,7 @@ BEGIN
         BEGIN
             VALUE "FileDescription", "Matrix Rain Screen Saver"
             VALUE "ProductName", "Matrix Rain"
+            VALUE "ProductVersion", "1.0.1"
             VALUE "FileVersion", "1.0.1"
             VALUE "OriginalFilename", "Matrix Rain.scr"
         END

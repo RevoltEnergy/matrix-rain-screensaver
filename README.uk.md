@@ -4,7 +4,7 @@
 
 ![Перегляд Matrix Rain із зеленими потоками катакани трьох розмірів](docs/matrix-rain.gif)
 
-[Завантажити готові збірки](https://github.com/RevoltEnergy/matrix-rain-screensaver/releases/latest) · [English](README.md)
+[Завантажити готові збірки](https://github.com/RevoltEnergy/matrix-rain-screensaver/releases/latest) · [English](README.md) · [Ліцензія MIT](LICENSE) · [Code signing policy](CODE_SIGNING.md)
 
 ## macOS
 
@@ -50,6 +50,12 @@ sudo apt install libx11-6 libxft2 fonts-noto-cjk
    ```
 
 4. Знову відкрий налаштування, вибери **Matrix Rain** і режим однієї заставки. Задай час запуску та за потреби додай `xscreensaver` до автозапуску сеансу.
+
+## Видалення
+
+- **Windows**. У параметрах заставки вибери **(Немає)** або іншу заставку й натисни **Застосувати**. Потім видали `.scr` із папки, де він зберігається.
+- **macOS**. Вибери іншу заставку в системних параметрах. Якщо встановлював Matrix Rain для свого користувача, перемісти **Matrix Rain.saver** із `~/Library/Screen Savers/` у Кошик.
+- **Linux**. Якщо налаштовував автозапуск у XScreenSaver, вибери іншу заставку й видали доданий рядок Matrix Rain із `~/.xscreensaver`. Видали файл `~/.local/bin/matrix-rain`, якщо копіював його туди. Для ручного запуску достатньо видалити розпаковані файли.
 
 ## Збірка з вихідного коду
 
