@@ -10,7 +10,7 @@ static Rain rain;
 static HFONT fonts[RAIN_LAYERS];
 static HDC buffer;
 static HBITMAP bitmap, original_bitmap;
-static BOOL preview;
+static BOOL preview, closing;
 static POINT starting_mouse;
 static ULONGLONG started, last_frame;
 
@@ -64,8 +64,11 @@ static void paint_window(HWND window) {
     EndPaint(window, &paint);
 }
 
-static void finish(HWND window) {
-    if (!preview) DestroyWindow(window);
+static void close_window(HWND window) {
+    // DestroyWindow can send WM_ACTIVATE before the window finishes closing.
+    if (closing) return;
+    closing = TRUE;
+    DestroyWindow(window);
 }
 
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -110,17 +113,22 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
                 POINT mouse;
                 if (GetCursorPos(&mouse) && GetTickCount64() - started > 300 &&
                     (labs(mouse.x - starting_mouse.x) > 5 || labs(mouse.y - starting_mouse.y) > 5)) {
-                    finish(window);
+                    close_window(window);
                 }
             }
             return 0;
         case WM_KEYDOWN: case WM_SYSKEYDOWN:
         case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN:
         case WM_MOUSEWHEEL:
-            finish(window);
+            if (!preview) close_window(window);
             return 0;
         case WM_ACTIVATE:
-            if (LOWORD(wparam) == WA_INACTIVE && GetTickCount64() - started > 300) finish(window);
+            if (!preview && LOWORD(wparam) == WA_INACTIVE && GetTickCount64() - started > 300) {
+                close_window(window);
+            }
+            return 0;
+        case WM_CLOSE:
+            close_window(window);
             return 0;
         case WM_DESTROY:
             KillTimer(window, 1);
