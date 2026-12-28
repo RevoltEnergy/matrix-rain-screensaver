@@ -2,6 +2,8 @@
 
 Falling katakana in three font sizes, with flickering characters, pale green leading glyphs, and fading neon trails. The animation is generated locally.
 
+![Matrix Rain preview showing falling green katakana in three sizes](docs/matrix-rain.gif)
+
 [Downloads](https://github.com/RevoltEnergy/matrix-rain-screensaver/releases/latest) · [Інструкція українською](README.uk.md)
 
 | Platform | File | Mode |
@@ -22,7 +24,7 @@ The local build is ad-hoc signed. The release archive is not notarized by Apple.
 
 ## Windows
 
-1. Unzip the archive into a folder you plan to keep. Right-click **Matrix Rain.scr**, choose **Show more options** if necessary, then select **Install**. The .scr is an unsigned Windows executable.
+1. Unzip the archive into a folder you plan to keep. Right-click **Matrix Rain.scr**, choose **Show more options** if necessary, then select **Install**.
 2. In **Screen Saver Settings**, select **Matrix Rain**, set **Wait**, and click **Apply**. Use **Preview** to test.
 3. If the context menu is unavailable, use the following in PowerShell, run from the extracted folder.
 
@@ -33,6 +35,12 @@ rundll32.exe desk.cpl,InstallScreenSaver "$((Resolve-Path '.\Matrix Rain.scr').P
 If you see boxes in place of katakana, add **Japanese Supplemental Fonts** in Windows Optional Features.
 
 [Microsoft's screen-saver installation command](https://learn.microsoft.com/en-us/windows/win32/devnotes/scrnsave-exe)
+
+### Windows 11 SmartScreen
+
+Windows may display **Windows protected your PC** because the downloaded `.scr` is an unsigned executable without established SmartScreen reputation. [Microsoft’s SmartScreen documentation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)
+
+Download the file from [GitHub Releases](https://github.com/RevoltEnergy/matrix-rain-screensaver/releases/latest). To check it, run `Get-FileHash -Algorithm SHA256 -LiteralPath '.\Matrix-Rain.scr'` in PowerShell and compare the output with the SHA-256 digest for that asset on the release page. If the file matches and you trust the source, choose **More info → Run anyway** if Windows offers it. You can also [build from source](#build-from-source).
 
 ## Linux
 

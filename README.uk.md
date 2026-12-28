@@ -2,6 +2,8 @@
 
 Цифровий дощ із катакани. Символи мають три розміри, мерехтять під час падіння й залишають за собою неоново-зелений слід.
 
+![Перегляд Matrix Rain із зеленими потоками катакани трьох розмірів](docs/matrix-rain.gif)
+
 [Завантажити готові збірки](https://github.com/RevoltEnergy/matrix-rain-screensaver/releases/latest) · [English](README.md)
 
 ## macOS
@@ -20,7 +22,13 @@
 rundll32.exe desk.cpl,InstallScreenSaver "$((Resolve-Path '.\Matrix Rain.scr').Path)"
 ```
 
-Файл `.scr` є виконуваним файлом без цифрового підпису. Якщо замість катакани з’являються квадрати, додай **Japanese Supplemental Fonts** у додаткових компонентах Windows.
+Якщо замість катакани з’являються квадрати, додай **Japanese Supplemental Fonts** у додаткових компонентах Windows.
+
+### SmartScreen у Windows 11
+
+Windows може показати **ОС Windows захистила цей ПК**, оскільки завантажений `.scr` не має цифрового підпису й усталеної репутації в SmartScreen. [Документація Microsoft](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)
+
+Завантаж файл із [GitHub Releases](https://github.com/RevoltEnergy/matrix-rain-screensaver/releases/latest). Для перевірки виконай у PowerShell `Get-FileHash -Algorithm SHA256 -LiteralPath '.\Matrix-Rain.scr'` і порівняй результат із SHA-256 для цього файлу на сторінці релізу. Якщо сума збігається і ти довіряєш джерелу, вибери **Докладніше → Усе одно запустити**, якщо Windows пропонує цей пункт. Також можна [зібрати заставку з вихідного коду](#збірка-з-вихідного-коду).
 
 ## Linux
 
