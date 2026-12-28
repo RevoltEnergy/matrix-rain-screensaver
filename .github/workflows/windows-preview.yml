@@ -25,10 +25,3 @@ jobs:
           ./windows/build.sh
           gcc -std=c11 -O2 -Wall -Wextra -Werror windows/preview-test.c -o build/preview-test.exe -lgdi32 -luser32
           ./build/preview-test.exe
-      - name: Upload the Windows screen saver
-        id: upload-unsigned-artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: matrix-rain-windows-x64-unsigned
-          path: build/Matrix Rain.scr
-          if-no-files-found: error

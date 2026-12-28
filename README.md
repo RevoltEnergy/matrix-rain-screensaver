@@ -1,10 +1,10 @@
 # Matrix Rain
 
-Falling katakana in three font sizes, with flickering characters, pale green leading glyphs, and fading neon trails. The animation is generated locally.
+Falling katakana in three font sizes, with flickering characters, pale green leading glyphs, and fading neon trails. An independent screensaver inspired by the digital rain effect in The Matrix. The animation is generated locally.
 
 ![Matrix Rain preview showing falling green katakana in three sizes](docs/matrix-rain.gif)
 
-[Downloads](https://github.com/RevoltEnergy/matrix-rain-screensaver/releases/latest) · [Інструкція українською](README.uk.md) · [MIT license](LICENSE) · [Code signing policy](CODE_SIGNING.md)
+[Downloads](https://github.com/RevoltEnergy/matrix-rain-screensaver/releases/latest) · [Інструкція українською](README.uk.md) · [MIT license](LICENSE)
 
 | Platform | File | Mode |
 | --- | --- | --- |
@@ -12,13 +12,15 @@ Falling katakana in three font sizes, with flickering characters, pale green lea
 | Windows 10/11 x64 | `Matrix-Rain-Windows-x64.zip` | System screen saver |
 | Linux x86-64 and ARM64 | `Matrix-Rain-Linux-x86_64.tar.gz` or `Matrix-Rain-Linux-aarch64.tar.gz` | XScreenSaver on X11 or a standalone window |
 
+Use, fork, or adapt Matrix Rain under the MIT license. Contributions are welcome.
+
 ## macOS
 
 1. Unzip the archive and open **Matrix Rain.saver** in Finder. Install it for your user when prompted.
 2. On macOS Tahoe, go to **System Settings → Wallpaper → Screen Saver → Custom → Other** and select **Matrix Rain**. On earlier systems, look for **Screen Saver** or **Desktop & Screen Saver**.
 3. Set the idle time for the screen saver. Set the display to turn off after that interval if you want to see the animation.
 
-The local build is ad-hoc signed. The release archive is not notarized by Apple. If macOS blocks the downloaded bundle, build it locally from the source with `./macos/build.sh` and open the result in `build/`.
+The macOS bundle is ad-hoc signed. Apple notarization is unavailable for this release. If macOS blocks the downloaded bundle, build it locally with `./macos/build.sh` and open the result in `build/`.
 
 [macOS Screen Saver settings](https://support.apple.com/en-au/guide/mac-help/mchlp1227/mac)
 
@@ -40,7 +42,7 @@ If you see boxes in place of katakana, add **Japanese Supplemental Fonts** in Wi
 
 Windows may display **Windows protected your PC** because the downloaded `.scr` is an unsigned executable without established SmartScreen reputation. [Microsoft’s SmartScreen documentation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)
 
-Download the file from [GitHub Releases](https://github.com/RevoltEnergy/matrix-rain-screensaver/releases/latest). To check it, run `Get-FileHash -Algorithm SHA256 -LiteralPath '.\Matrix-Rain.scr'` in PowerShell and compare the output with the SHA-256 digest for that asset on the release page. If the file matches and you trust the source, choose **More info → Run anyway** if Windows offers it. You can also [build from source](#build-from-source).
+Download the file from [GitHub Releases](https://github.com/RevoltEnergy/matrix-rain-screensaver/releases/latest). To check it, run `Get-FileHash -Algorithm SHA256 -LiteralPath '.\Matrix-Rain.scr'` in PowerShell and compare the output with the SHA-256 digest for that asset on the release page. If Windows blocks the download, you can [build from source](#build-from-source).
 
 ## Linux
 
