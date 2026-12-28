@@ -1,0 +1,195 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <shellapi.h>
+#include <stdlib.h>
+#include <wchar.h>
+
+#include "../common/rain.h"
+
+static Rain rain;
+static HFONT fonts[RAIN_LAYERS];
+static HDC buffer;
+static HBITMAP bitmap, original_bitmap;
+static BOOL preview;
+static POINT starting_mouse;
+static ULONGLONG started, last_frame;
+
+static void release_buffer(void) {
+    if (buffer) {
+        SelectObject(buffer, original_bitmap);
+        DeleteObject(bitmap);
+        DeleteDC(buffer);
+        buffer = NULL;
+    }
+}
+
+static void paint_glyph(void *context, int x, int y, unsigned layer,
+                        unsigned shade, uint16_t glyph) {
+    HDC dc = context;
+    unsigned char rgb[3];
+    rain_color(layer, shade, rgb);
+    SelectObject(dc, fonts[layer]);
+    SetTextColor(dc, RGB(rgb[0], rgb[1], rgb[2]));
+    WCHAR text = glyph;
+    TextOutW(dc, x, y - rain_font_sizes[layer] / 2, &text, 1);
+}
+
+static void paint_window(HWND window) {
+    PAINTSTRUCT paint;
+    HDC dc = BeginPaint(window, &paint);
+    RECT bounds;
+    GetClientRect(window, &bounds);
+    if (!IsRectEmpty(&bounds) && rain_resize(&rain, bounds.right, bounds.bottom)) {
+        if (!buffer) {
+            HDC compatible = CreateCompatibleDC(dc);
+            HBITMAP surface = CreateCompatibleBitmap(dc, bounds.right, bounds.bottom);
+            if (compatible && surface) {
+                buffer = compatible;
+                bitmap = surface;
+                original_bitmap = SelectObject(buffer, bitmap);
+            } else {
+                if (compatible) DeleteDC(compatible);
+                if (surface) DeleteObject(surface);
+            }
+        }
+        HDC target = buffer ? buffer : dc;
+        FillRect(target, &bounds, GetStockObject(BLACK_BRUSH));
+        SetBkMode(target, TRANSPARENT);
+        SetTextAlign(target, TA_CENTER | TA_TOP);
+        HGDIOBJ previous_font = GetCurrentObject(target, OBJ_FONT);
+        rain_draw(&rain, paint_glyph, target);
+        SelectObject(target, previous_font);
+        if (buffer) BitBlt(dc, 0, 0, bounds.right, bounds.bottom, buffer, 0, 0, SRCCOPY);
+    }
+    EndPaint(window, &paint);
+}
+
+static void finish(HWND window) {
+    if (!preview) DestroyWindow(window);
+}
+
+static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+    switch (message) {
+        case WM_CREATE:
+            GetCursorPos(&starting_mouse);
+            last_frame = started = GetTickCount64();
+            for (unsigned layer = 0; layer < RAIN_LAYERS; ++layer) {
+                fonts[layer] = CreateFontW(-rain_font_sizes[layer], 0, 0, 0, FW_SEMIBOLD,
+                    FALSE, FALSE, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS,
+                    CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Yu Gothic UI");
+            }
+            if (!SetTimer(window, 1, 1000 / 30, NULL)) {
+                for (unsigned layer = 0; layer < RAIN_LAYERS; ++layer) DeleteObject(fonts[layer]);
+                return -1;
+            }
+            return 0;
+        case WM_TIMER: {
+            ULONGLONG now = GetTickCount64();
+            rain_advance(&rain, (now - last_frame) / 1000.0);
+            last_frame = now;
+            InvalidateRect(window, NULL, FALSE);
+            return 0;
+        }
+        case WM_SIZE:
+            release_buffer();
+            InvalidateRect(window, NULL, FALSE);
+            return 0;
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_PAINT:
+            paint_window(window);
+            return 0;
+        case WM_SETCURSOR:
+            if (!preview) {
+                SetCursor(NULL);
+                return TRUE;
+            }
+            break;
+        case WM_MOUSEMOVE:
+            if (!preview) {
+                POINT mouse;
+                if (GetCursorPos(&mouse) && GetTickCount64() - started > 300 &&
+                    (labs(mouse.x - starting_mouse.x) > 5 || labs(mouse.y - starting_mouse.y) > 5)) {
+                    finish(window);
+                }
+            }
+            return 0;
+        case WM_KEYDOWN: case WM_SYSKEYDOWN:
+        case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN:
+        case WM_MOUSEWHEEL:
+            finish(window);
+            return 0;
+        case WM_ACTIVATE:
+            if (LOWORD(wparam) == WA_INACTIVE && GetTickCount64() - started > 300) finish(window);
+            return 0;
+        case WM_DESTROY:
+            KillTimer(window, 1);
+            release_buffer();
+            for (unsigned layer = 0; layer < RAIN_LAYERS; ++layer) DeleteObject(fonts[layer]);
+            free(rain.streams);
+            PostQuitMessage(0);
+            return 0;
+    }
+    return DefWindowProcW(window, message, wparam, lparam);
+}
+
+static HWND parent_window(const WCHAR *option, int count, WCHAR **args) {
+    const WCHAR *value = option[2] == L':' ? option + 3 : count > 2 ? args[2] : L"";
+    return (HWND)(uintptr_t)wcstoull(value, NULL, 10);
+}
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, LPWSTR command, int show) {
+    (void)previous;
+    (void)command;
+    (void)show;
+    int count = 0;
+    WCHAR **args = CommandLineToArgvW(GetCommandLineW(), &count);
+    if (!args) return 1;
+    const WCHAR *option = count > 1 ? args[1] : L"/c";
+    WCHAR mode = (option[0] == L'/' || option[0] == L'-') ? option[1] : 0;
+    HWND parent = NULL;
+    if (mode == L'p' || mode == L'P' || mode == L'c' || mode == L'C') {
+        parent = parent_window(option, count, args);
+    }
+    LocalFree(args);
+    if (mode == L'c' || mode == L'C') {
+        MessageBoxW(IsWindow(parent) ? parent : NULL, L"Matrix Rain has no configuration options.",
+                    L"Matrix Rain", MB_OK | MB_ICONINFORMATION);
+        return 0;
+    }
+    preview = mode == L'p' || mode == L'P';
+    if (preview && !IsWindow(parent)) return 1;
+    if (!preview && mode != L's' && mode != L'S') return 1;
+
+    SetProcessDPIAware();
+    WNDCLASSW type = {0};
+    type.lpfnWndProc = window_proc;
+    type.hInstance = instance;
+    type.hCursor = LoadCursorW(NULL, IDC_ARROW);
+    type.lpszClassName = L"MatrixRainScreenSaver";
+    if (!RegisterClassW(&type)) return 1;
+
+    RECT bounds;
+    if (preview) {
+        GetClientRect(parent, &bounds);
+    } else {
+        bounds.left = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        bounds.top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        bounds.right = bounds.left + GetSystemMetrics(SM_CXVIRTUALSCREEN);
+        bounds.bottom = bounds.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
+    }
+    HWND window = CreateWindowExW(preview ? 0 : WS_EX_TOPMOST, type.lpszClassName,
+        L"Matrix Rain", (preview ? WS_CHILD : WS_POPUP) | WS_VISIBLE,
+        bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
+        parent, NULL, instance, NULL);
+    if (!window) return 1;
+    if (!preview) SetCursor(NULL);
+
+    MSG event;
+    BOOL result;
+    while ((result = GetMessageW(&event, NULL, 0, 0)) > 0) {
+        TranslateMessage(&event);
+        DispatchMessageW(&event);
+    }
+    return result < 0;
+}

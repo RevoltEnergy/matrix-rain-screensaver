@@ -1,0 +1,73 @@
+# Matrix Rain
+
+Falling katakana in three font sizes, with flickering characters, pale green leading glyphs, and fading neon trails. The animation is generated locally.
+
+[Downloads](https://github.com/RevoltEnergy/matrix-rain-screensaver/releases/latest) · [Інструкція українською](README.uk.md)
+
+| Platform | File | Mode |
+| --- | --- | --- |
+| macOS 13+ | `Matrix-Rain-macOS-universal.zip` | System screen saver on Apple Silicon and Intel |
+| Windows 10/11 x64 | `Matrix-Rain-Windows-x64.zip` | System screen saver |
+| Linux x86-64 and ARM64 | `Matrix-Rain-Linux-x86_64.tar.gz` or `Matrix-Rain-Linux-aarch64.tar.gz` | XScreenSaver on X11 or a standalone window |
+
+## macOS
+
+1. Unzip the archive and open **Matrix Rain.saver** in Finder. Install it for your user when prompted.
+2. On macOS Tahoe, go to **System Settings → Wallpaper → Screen Saver → Custom → Other** and select **Matrix Rain**. On earlier systems, look for **Screen Saver** or **Desktop & Screen Saver**.
+3. Set the idle time for the screen saver. Set the display to turn off after that interval if you want to see the animation.
+
+The local build is ad-hoc signed. The release archive is not notarized by Apple. If macOS blocks the downloaded bundle, build it locally from the source with `./macos/build.sh` and open the result in `build/`.
+
+[macOS Screen Saver settings](https://support.apple.com/en-au/guide/mac-help/mchlp1227/mac)
+
+## Windows
+
+1. Unzip the archive into a folder you plan to keep. Right-click **Matrix Rain.scr**, choose **Show more options** if necessary, then select **Install**. The .scr is an unsigned Windows executable.
+2. In **Screen Saver Settings**, select **Matrix Rain**, set **Wait**, and click **Apply**. Use **Preview** to test.
+3. If the context menu is unavailable, use the following in PowerShell, run from the extracted folder.
+
+```powershell
+rundll32.exe desk.cpl,InstallScreenSaver "$((Resolve-Path '.\Matrix Rain.scr').Path)"
+```
+
+If you see boxes in place of katakana, add **Japanese Supplemental Fonts** in Windows Optional Features.
+
+[Microsoft's screen-saver installation command](https://learn.microsoft.com/en-us/windows/win32/devnotes/scrnsave-exe)
+
+## Linux
+
+The provided binaries are built on Debian 12. Use the archive for the architecture shown by `uname -m`. On Debian or Ubuntu install the runtime libraries and font:
+
+```sh
+sudo apt install libx11-6 libxft2 fonts-noto-cjk
+./matrix-rain
+./matrix-rain --fullscreen
+```
+
+Press a key or click the window to exit. A Wayland session can run the standalone animation if XWayland is available. The instructions below apply to an **X11 session**. Keep your desktop's normal lock screen on Wayland.
+
+### Run automatically with XScreenSaver on X11
+
+1. Install and start XScreenSaver. Open `xscreensaver-settings` (or `xscreensaver-demo` on older releases). Change and apply a setting if needed to generate `~/.xscreensaver`.
+2. Copy the binary into a stable location with `install -Dm755 matrix-rain "$HOME/.local/bin/matrix-rain"`.
+3. In `~/.xscreensaver`, insert this as an entry inside the existing `programs:` list. Replace `/home/you` with the absolute path to your home directory. Keep the continuation at the end of the line.
+
+   ```text
+   "Matrix Rain"  /home/you/.local/bin/matrix-rain -root \n\
+   ```
+
+4. Reopen settings, select **Matrix Rain**, then select the option to run only one screen saver. Set the idle time and add `xscreensaver` to Login/Startup Applications if it does not already start with your session.
+
+[XScreenSaver manual](https://manpages.debian.org/unstable/xscreensaver/xscreensaver.1.en.html)
+
+## Build from source
+
+Run the relevant command from the repository root. Results go into `build/`.
+
+| Platform | Prerequisites | Command |
+| --- | --- | --- |
+| macOS | Xcode command-line tools | `./macos/build.sh` |
+| Windows x64 | MinGW-w64 compiler and resource compiler, with the `x86_64-w64-mingw32-` prefix | `./windows/build.sh` |
+| Linux | C compiler, pkg-config, and X11/Xft headers | `./linux/build.sh` |
+
+On Debian or Ubuntu the Windows cross compiler is available as `gcc-mingw-w64-x86-64` and `binutils-mingw-w64-x86-64`. The Linux build dependencies are `build-essential pkg-config libx11-dev libxft-dev`. On macOS, `./matrix.zsh` also runs the terminal version.
