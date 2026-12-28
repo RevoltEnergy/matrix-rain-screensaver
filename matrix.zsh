@@ -8,7 +8,7 @@ fi
 zmodload zsh/zselect || exit 1
 setopt multibyte
 
-# 半角 і 全角 катакана займають відповідно одну і дві клітинки термінала.
+# Halfwidth and fullwidth katakana use one and two terminal cells, respectively.
 near_glyphs='アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン０１２３４５６７８９'
 far_glyphs='ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ0123456789'
 if (( ${#near_glyphs} != ${#far_glyphs} )); then
@@ -92,14 +92,14 @@ while true; do
     for (( col=1; col+1<width; col+=2 )); do
       layers[col]=$(( (col / 2 + phase) % 3 != 0 ))
       reset_stream
-      # Розподіляємо перші потоки по висоті, щоб дощ з'явився одразу.
+      # Spread initial streams vertically so rain appears immediately.
       heads[col]=$(( 1 + RANDOM % height ))
     done
   fi
 
   (( ++tick ))
   frame=''
-  # Кожен потік резервує дві клітинки, тож широкий знак не зачіпає сусіда.
+  # Reserve two cells per stream so wide glyphs never overlap adjacent columns.
   for (( col=1; col+1<width; col+=2 )); do
     head=${heads[col]}
     speed=${speeds[col]}
@@ -135,7 +135,7 @@ while true; do
       fi
     fi
 
-    # Частина знаків змінюється на місці навіть між кроками потоку.
+    # Some glyphs change in place between stream advances.
     if (( RANDOM % 4 == 0 )); then
       row=$(( head - RANDOM % length ))
       paint_cell "$row" 1

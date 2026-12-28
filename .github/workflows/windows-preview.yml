@@ -1,0 +1,25 @@
+name: Windows preview
+on:
+  push:
+    paths:
+      - 'windows/**'
+      - 'common/**'
+      - '.github/workflows/windows-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build and run the preview integration test
+        shell: bash
+        run: |
+          export MINGW_PREFIX=
+          ./windows/build.sh
+          gcc -std=c11 -O2 -Wall -Wextra -Werror windows/preview-test.c -o build/preview-test.exe -lgdi32 -luser32
+          ./build/preview-test.exe

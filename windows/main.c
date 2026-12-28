@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <wchar.h>
 
@@ -10,7 +11,8 @@ static Rain rain;
 static HFONT fonts[RAIN_LAYERS];
 static HDC buffer;
 static HBITMAP bitmap, original_bitmap;
-static BOOL preview, closing;
+static HWND preview_host;
+static BOOL closing;
 static POINT starting_mouse;
 static ULONGLONG started, last_frame;
 
@@ -31,15 +33,15 @@ static void paint_glyph(void *context, int x, int y, unsigned layer,
     SelectObject(dc, fonts[layer]);
     SetTextColor(dc, RGB(rgb[0], rgb[1], rgb[2]));
     WCHAR text = glyph;
-    TextOutW(dc, x, y - rain_font_sizes[layer] / 2, &text, 1);
+    const int scale = preview_host ? 2 : 1;
+    TextOutW(dc, x / scale, (y - rain_font_sizes[layer] / 2) / scale, &text, 1);
 }
 
-static void paint_window(HWND window) {
-    PAINTSTRUCT paint;
-    HDC dc = BeginPaint(window, &paint);
+static void paint_frame(HWND window, HDC dc) {
     RECT bounds;
     GetClientRect(window, &bounds);
-    if (!IsRectEmpty(&bounds) && rain_resize(&rain, bounds.right, bounds.bottom)) {
+    const int scale = preview_host ? 2 : 1;
+    if (!IsRectEmpty(&bounds) && rain_resize(&rain, bounds.right * scale, bounds.bottom * scale)) {
         if (!buffer) {
             HDC compatible = CreateCompatibleDC(dc);
             HBITMAP surface = CreateCompatibleBitmap(dc, bounds.right, bounds.bottom);
@@ -61,7 +63,6 @@ static void paint_window(HWND window) {
         SelectObject(target, previous_font);
         if (buffer) BitBlt(dc, 0, 0, bounds.right, bounds.bottom, buffer, 0, 0, SRCCOPY);
     }
-    EndPaint(window, &paint);
 }
 
 static void close_window(HWND window) {
@@ -77,7 +78,8 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
             GetCursorPos(&starting_mouse);
             last_frame = started = GetTickCount64();
             for (unsigned layer = 0; layer < RAIN_LAYERS; ++layer) {
-                fonts[layer] = CreateFontW(-rain_font_sizes[layer], 0, 0, 0, FW_SEMIBOLD,
+                int size = preview_host ? (rain_font_sizes[layer] + 1) / 2 : rain_font_sizes[layer];
+                fonts[layer] = CreateFontW(-size, 0, 0, 0, FW_SEMIBOLD,
                     FALSE, FALSE, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS,
                     CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Yu Gothic UI");
             }
@@ -87,6 +89,18 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
             }
             return 0;
         case WM_TIMER: {
+            if (preview_host) {
+                RECT host_bounds, child_bounds;
+                if (!GetClientRect(preview_host, &host_bounds)) {
+                    close_window(window);
+                    return 0;
+                }
+                GetClientRect(window, &child_bounds);
+                if (host_bounds.right != child_bounds.right || host_bounds.bottom != child_bounds.bottom) {
+                    SetWindowPos(window, NULL, 0, 0, host_bounds.right, host_bounds.bottom,
+                        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+                }
+            }
             ULONGLONG now = GetTickCount64();
             rain_advance(&rain, (now - last_frame) / 1000.0);
             last_frame = now;
@@ -99,17 +113,24 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
             return 0;
         case WM_ERASEBKGND:
             return 1;
-        case WM_PAINT:
-            paint_window(window);
+        case WM_PAINT: {
+            PAINTSTRUCT paint;
+            HDC dc = BeginPaint(window, &paint);
+            if (dc) paint_frame(window, dc);
+            EndPaint(window, &paint);
+            return 0;
+        }
+        case WM_PRINTCLIENT:
+            if (wparam) paint_frame(window, (HDC)wparam);
             return 0;
         case WM_SETCURSOR:
-            if (!preview) {
+            if (!preview_host) {
                 SetCursor(NULL);
                 return TRUE;
             }
             break;
         case WM_MOUSEMOVE:
-            if (!preview) {
+            if (!preview_host) {
                 POINT mouse;
                 if (GetCursorPos(&mouse) && GetTickCount64() - started > 300 &&
                     (labs(mouse.x - starting_mouse.x) > 5 || labs(mouse.y - starting_mouse.y) > 5)) {
@@ -120,10 +141,10 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
         case WM_KEYDOWN: case WM_SYSKEYDOWN:
         case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN:
         case WM_MOUSEWHEEL:
-            if (!preview) close_window(window);
+            if (!preview_host) close_window(window);
             return 0;
         case WM_ACTIVATE:
-            if (!preview && LOWORD(wparam) == WA_INACTIVE && GetTickCount64() - started > 300) {
+            if (!preview_host && LOWORD(wparam) == WA_INACTIVE && GetTickCount64() - started > 300) {
                 close_window(window);
             }
             return 0;
@@ -142,8 +163,16 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
 }
 
 static HWND parent_window(const WCHAR *option, int count, WCHAR **args) {
-    const WCHAR *value = option[2] == L':' ? option + 3 : count > 2 ? args[2] : L"";
-    return (HWND)(uintptr_t)wcstoull(value, NULL, 10);
+    const WCHAR *value = option + 2;
+    if (*value == L':') ++value;
+    if (!*value && count > 2) value = args[2];
+    if (*value < L'0' || *value > L'9') return NULL;
+
+    WCHAR *end;
+    errno = 0;
+    unsigned long long handle = wcstoull(value, &end, 10);
+    if (errno || *end || !handle || handle > UINTPTR_MAX) return NULL;
+    return (HWND)(uintptr_t)handle;
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, LPWSTR command, int show) {
@@ -165,11 +194,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, LPWSTR command, int 
                     L"Matrix Rain", MB_OK | MB_ICONINFORMATION);
         return 0;
     }
-    preview = mode == L'p' || mode == L'P';
-    if (preview && !IsWindow(parent)) return 1;
-    if (!preview && mode != L's' && mode != L'S') return 1;
-
-    SetProcessDPIAware();
+    if (mode == L'p' || mode == L'P') {
+        if (!IsWindow(parent)) return 1;
+        preview_host = parent;
+        DPI_AWARENESS_CONTEXT context = GetWindowDpiAwarenessContext(preview_host);
+        if (context) SetThreadDpiAwarenessContext(context);
+    } else {
+        if (mode != L's' && mode != L'S') return 1;
+        SetProcessDPIAware();
+    }
     WNDCLASSW type = {0};
     type.lpfnWndProc = window_proc;
     type.hInstance = instance;
@@ -178,20 +211,27 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, LPWSTR command, int 
     if (!RegisterClassW(&type)) return 1;
 
     RECT bounds;
-    if (preview) {
-        GetClientRect(parent, &bounds);
+    if (preview_host) {
+        if (!GetClientRect(preview_host, &bounds)) return 1;
     } else {
         bounds.left = GetSystemMetrics(SM_XVIRTUALSCREEN);
         bounds.top = GetSystemMetrics(SM_YVIRTUALSCREEN);
         bounds.right = bounds.left + GetSystemMetrics(SM_CXVIRTUALSCREEN);
         bounds.bottom = bounds.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
     }
-    HWND window = CreateWindowExW(preview ? 0 : WS_EX_TOPMOST, type.lpszClassName,
-        L"Matrix Rain", (preview ? WS_CHILD : WS_POPUP) | WS_VISIBLE,
+    HWND window = CreateWindowExW(preview_host ? WS_EX_NOPARENTNOTIFY : WS_EX_TOPMOST,
+        type.lpszClassName, L"Matrix Rain",
+        preview_host ? WS_CHILD | WS_CLIPSIBLINGS : WS_POPUP | WS_VISIBLE,
         bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
         parent, NULL, instance, NULL);
     if (!window) return 1;
-    if (!preview) SetCursor(NULL);
+    if (preview_host) {
+        SetWindowPos(window, HWND_TOP, 0, 0, bounds.right, bounds.bottom,
+                     SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        UpdateWindow(window);
+    } else {
+        SetCursor(NULL);
+    }
 
     MSG event;
     BOOL result;
