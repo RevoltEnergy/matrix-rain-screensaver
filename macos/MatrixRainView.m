@@ -2,7 +2,9 @@
 #import <ScreenSaver/ScreenSaver.h>
 #import <string.h>
 
-enum { LayerCount = 3, ShadeCount = 9, GlyphCount = 46, MaxTrail = 30 };
+#include "../common/glyphs.h"
+
+enum { LayerCount = 3, ShadeCount = 9, MaxTrail = 30 };
 
 static const CGFloat FontSizes[LayerCount] = {12, 19, 28};
 static const CGFloat RowHeights[LayerCount] = {15, 23, 32};
@@ -18,15 +20,15 @@ static const UInt8 TrailColors[LayerCount][3] = {
 typedef struct {
     CGFloat x, y, speed;
     NSUInteger layer, length;
-    UInt8 glyphs[MaxTrail];
+    RainGlyph glyphs[MaxTrail];
 } RainStream;
 
 static CGFloat RandomUnit(void) {
     return arc4random_uniform(10000) / 10000.0;
 }
 
-static UInt8 RandomGlyph(void) {
-    return (UInt8)arc4random_uniform(GlyphCount);
+static RainGlyph RandomGlyph(void) {
+    return rain_glyph_from_random(arc4random_uniform(RAIN_GLYPH_COUNT * 4));
 }
 
 static void ResetStream(RainStream *stream, CGFloat y) {
@@ -41,8 +43,8 @@ static void ResetStream(RainStream *stream, CGFloat y) {
 @interface MatrixRainView : ScreenSaverView {
     NSMutableData *_streams;
     NSSize _layoutSize;
-    CTLineRef _lines[LayerCount][ShadeCount][GlyphCount];
-    CGFloat _lineWidths[LayerCount][GlyphCount];
+    CTLineRef _lines[LayerCount][ShadeCount][RAIN_GLYPH_COUNT];
+    CGFloat _lineWidths[LayerCount][RAIN_GLYPH_COUNT];
     CGFloat _baselines[LayerCount];
     NSTimeInterval _lastFrame;
     CGFloat _scale;
@@ -69,7 +71,6 @@ static void ResetStream(RainStream *stream, CGFloat y) {
 }
 
 - (void)prepareGlyphs {
-    NSString *alphabet = @"アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤ0123456789";
     CGColorSpaceRef colorSpace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     for (NSUInteger layer = 0; layer < LayerCount; layer++) {
         CTFontRef font = CTFontCreateWithName(CFSTR("HiraginoSans-W6"), FontSizes[layer] * _scale, NULL);
@@ -87,8 +88,9 @@ static void ResetStream(RainStream *stream, CGFloat y) {
                 (__bridge NSString *)kCTFontAttributeName: (__bridge id)font,
                 (__bridge NSString *)kCTForegroundColorAttributeName: (__bridge id)color
             };
-            for (NSUInteger glyph = 0; glyph < GlyphCount; glyph++) {
-                NSString *text = [alphabet substringWithRange:NSMakeRange(glyph, 1)];
+            for (NSUInteger glyph = 0; glyph < RAIN_GLYPH_COUNT; glyph++) {
+                unichar character = rain_alphabet[glyph];
+                NSString *text = [NSString stringWithCharacters:&character length:1];
                 NSAttributedString *label = [[NSAttributedString alloc] initWithString:text attributes:attributes];
                 CTLineRef line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)label);
                 _lines[layer][shade][glyph] = line;
@@ -105,7 +107,7 @@ static void ResetStream(RainStream *stream, CGFloat y) {
     [[NSDistributedNotificationCenter defaultCenter] removeObserver:self];
     for (NSUInteger layer = 0; layer < LayerCount; layer++) {
         for (NSUInteger shade = 0; shade < ShadeCount; shade++) {
-            for (NSUInteger glyph = 0; glyph < GlyphCount; glyph++) {
+            for (NSUInteger glyph = 0; glyph < RAIN_GLYPH_COUNT; glyph++) {
                 CTLineRef line = _lines[layer][shade][glyph];
                 if (line) CFRelease(line);
             }
@@ -164,7 +166,8 @@ static void ResetStream(RainStream *stream, CGFloat y) {
         stream->y += elapsed * stream->speed * _scale;
         NSInteger rows = (NSInteger)(floor(stream->y / step) - floor(previousY / step));
         for (NSInteger row = 0; row < rows; row++) {
-            memmove(stream->glyphs + 1, stream->glyphs, stream->length - 1);
+            memmove(stream->glyphs + 1, stream->glyphs,
+                (stream->length - 1) * sizeof(*stream->glyphs));
             stream->glyphs[0] = RandomGlyph();
         }
         if (arc4random_uniform(6) == 0) {
@@ -195,10 +198,16 @@ static void ResetStream(RainStream *stream, CGFloat y) {
             if (y < -step || y > _layoutSize.height + step) continue;
 
             NSUInteger shade = age == 0 ? 0 : 1 + age * (ShadeCount - 1) / stream->length;
-            NSUInteger glyph = stream->glyphs[age];
-            CGFloat x = stream->x - _lineWidths[layer][glyph] * 0.5;
+            RainGlyph glyph = stream->glyphs[age];
+            CGFloat x = stream->x - _lineWidths[layer][glyph.index] * 0.5;
+            if (glyph.mirrored) {
+                CGContextSaveGState(context);
+                CGContextTranslateCTM(context, 2 * stream->x, 0);
+                CGContextScaleCTM(context, -1, 1);
+            }
             CGContextSetTextPosition(context, x, y + _baselines[layer]);
-            CTLineDraw(_lines[layer][shade][glyph], context);
+            CTLineDraw(_lines[layer][shade][glyph.index], context);
+            if (glyph.mirrored) CGContextRestoreGState(context);
         }
     }
 }

@@ -1,8 +1,8 @@
 # Matrix Rain
 
-Falling katakana in three font sizes, with flickering characters, pale green leading glyphs, and fading neon trails. An independent screensaver inspired by the digital rain effect in The Matrix. The animation is generated locally.
+Falling katakana, Latin letters, digits, and punctuation in three font sizes, with flickering characters, pale green leading glyphs, and fading neon trails. The graphical screen savers also mirror some glyphs. An independent screensaver inspired by the digital rain effect in The Matrix. The animation is generated locally.
 
-![Matrix Rain preview showing falling green katakana in three sizes](docs/matrix-rain.gif)
+![Matrix Rain preview showing green katakana, Latin letters, digits, punctuation and mirrored glyphs](docs/matrix-rain.gif)
 
 [Downloads](https://github.com/RevoltEnergy/matrix-rain-screensaver/releases/latest) · [Інструкція українською](README.uk.md) · [MIT license](LICENSE)
 

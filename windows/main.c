@@ -26,15 +26,19 @@ static void release_buffer(void) {
 }
 
 static void paint_glyph(void *context, int x, int y, unsigned layer,
-                        unsigned shade, uint16_t glyph) {
+                        unsigned shade, RainGlyph glyph) {
     HDC dc = context;
     unsigned char rgb[3];
     rain_color(layer, shade, rgb);
     SelectObject(dc, fonts[layer]);
     SetTextColor(dc, RGB(rgb[0], rgb[1], rgb[2]));
-    WCHAR text = glyph;
+    WCHAR text = rain_alphabet[glyph.index];
     const int scale = preview_host ? 2 : 1;
-    TextOutW(dc, x / scale, (y - rain_font_sizes[layer] / 2) / scale, &text, 1);
+    int center = x / scale;
+    XFORM reflection = {-1, 0, 0, 1, 2.0f * center, 0};
+    BOOL mirrored = glyph.mirrored && SetWorldTransform(dc, &reflection);
+    TextOutW(dc, center, (y - rain_font_sizes[layer] / 2) / scale, &text, 1);
+    if (mirrored) ModifyWorldTransform(dc, NULL, MWT_IDENTITY);
 }
 
 static void paint_frame(HWND window, HDC dc) {
@@ -59,7 +63,9 @@ static void paint_frame(HWND window, HDC dc) {
         SetBkMode(target, TRANSPARENT);
         SetTextAlign(target, TA_CENTER | TA_TOP);
         HGDIOBJ previous_font = GetCurrentObject(target, OBJ_FONT);
+        int graphics_mode = SetGraphicsMode(target, GM_ADVANCED);
         rain_draw(&rain, paint_glyph, target);
+        if (graphics_mode) SetGraphicsMode(target, graphics_mode);
         SelectObject(target, previous_font);
         if (buffer) BitBlt(dc, 0, 0, bounds.right, bounds.bottom, buffer, 0, 0, SRCCOPY);
     }

@@ -4,7 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <uchar.h>
 
 const int rain_font_sizes[RAIN_LAYERS] = {12, 19, 28};
 static const int row_heights[RAIN_LAYERS] = {15, 23, 32};
@@ -16,9 +15,6 @@ static const unsigned char heads[RAIN_LAYERS][3] = {
 static const unsigned char trails[RAIN_LAYERS][3] = {
     {35, 144, 48}, {60, 209, 31}, {100, 255, 31}
 };
-static const char16_t alphabet[] =
-    u"アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤ0123456789";
-
 static uint32_t random_next(Rain *rain) {
     uint32_t value = rain->random;
     value ^= value << 13;
@@ -31,8 +27,8 @@ static double random_unit(Rain *rain) {
     return (random_next(rain) % 10000) / 10000.0;
 }
 
-static uint16_t random_glyph(Rain *rain) {
-    return alphabet[random_next(rain) % (sizeof(alphabet) / sizeof(*alphabet) - 1)];
+static RainGlyph random_glyph(Rain *rain) {
+    return rain_glyph_from_random(random_next(rain));
 }
 
 static void reset_stream(Rain *rain, RainStream *stream, double y) {

@@ -16,7 +16,7 @@ typedef struct {
     GC gc;
     Pixmap buffer;
     XftDraw *draw;
-    XftFont *fonts[RAIN_LAYERS];
+    XftFont *fonts[RAIN_LAYERS][2];
     XftColor colors[RAIN_LAYERS][RAIN_SHADES];
     unsigned colors_allocated;
     Rain rain;
@@ -29,10 +29,10 @@ static double now_seconds(void) {
 }
 
 static void paint_glyph(void *context, int x, int y, unsigned layer,
-                        unsigned shade, uint16_t glyph) {
+                        unsigned shade, RainGlyph glyph) {
     View *view = context;
-    XftFont *font = view->fonts[layer];
-    FcChar16 text = glyph;
+    XftFont *font = view->fonts[layer][glyph.mirrored];
+    FcChar16 text = rain_alphabet[glyph.index];
     XGlyphInfo metrics;
     XftTextExtents16(view->display, font, &text, 1, &metrics);
     XftDrawString16(view->draw, &view->colors[layer][shade], font,
@@ -59,13 +59,17 @@ static int init_view(View *view) {
     view->gc = XCreateGC(display, view->window, 0, NULL);
     if (!view->gc) return 0;
     for (unsigned layer = 0; layer < RAIN_LAYERS; ++layer) {
-        char pattern[96];
-        snprintf(pattern, sizeof(pattern), "Noto Sans CJK JP:lang=ja:pixelsize=%d:weight=bold",
-                 rain_font_sizes[layer]);
-        view->fonts[layer] = XftFontOpenName(display, XScreenNumberOfScreen(view->attributes.screen), pattern);
-        if (!view->fonts[layer] || !XftCharExists(display, view->fonts[layer], 0x30AB)) {
-            fprintf(stderr, "Install Noto Sans CJK or another Japanese font.\n");
-            return 0;
+        for (unsigned mirrored = 0; mirrored < 2; ++mirrored) {
+            FcMatrix matrix = {mirrored ? -1 : 1, 0, 0, 1};
+            XftFont **font = &view->fonts[layer][mirrored];
+            *font = XftFontOpen(display, XScreenNumberOfScreen(view->attributes.screen),
+                FC_FAMILY, FcTypeString, "Noto Sans CJK JP", FC_LANG, FcTypeString, "ja",
+                FC_PIXEL_SIZE, FcTypeDouble, (double)rain_font_sizes[layer],
+                FC_WEIGHT, FcTypeInteger, FC_WEIGHT_BOLD, FC_MATRIX, FcTypeMatrix, &matrix, NULL);
+            if (!*font || !XftCharExists(display, *font, 0x30AB)) {
+                fprintf(stderr, "Install Noto Sans CJK or another Japanese font.\n");
+                return 0;
+            }
         }
         for (unsigned shade = 0; shade < RAIN_SHADES; ++shade) {
             unsigned char rgb[3];
@@ -85,7 +89,10 @@ static void release_view(View *view) {
                      &view->colors[index / RAIN_SHADES][index % RAIN_SHADES]);
     }
     for (unsigned layer = 0; layer < RAIN_LAYERS; ++layer) {
-        if (view->fonts[layer]) XftFontClose(view->display, view->fonts[layer]);
+        for (unsigned mirrored = 0; mirrored < 2; ++mirrored) {
+            XftFont *font = view->fonts[layer][mirrored];
+            if (font) XftFontClose(view->display, font);
+        }
     }
     if (view->draw) XftDrawDestroy(view->draw);
     if (view->buffer) XFreePixmap(view->display, view->buffer);

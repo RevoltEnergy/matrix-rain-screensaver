@@ -9,8 +9,8 @@ zmodload zsh/zselect || exit 1
 setopt multibyte
 
 # Halfwidth and fullwidth katakana use one and two terminal cells, respectively.
-near_glyphs='アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン０１２３４５６７８９'
-far_glyphs='ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ0123456789'
+near_glyphs='アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン０１２３４５６７８９ＡＥＪＫＮＲＳＴＸＹＺ＊＋：－＝＜＞［］｛｝｜＿／＼＂'
+far_glyphs='ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ0123456789AEJKNRSTXYZ*+:-=<>[]{}|_/\"'
 if (( ${#near_glyphs} != ${#far_glyphs} )); then
   print -u2 -- 'Для японських символів запустіть скрипт із локаллю UTF-8.'
   exit 1
