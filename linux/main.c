@@ -73,7 +73,7 @@ static int init_view(View *view) {
         }
         for (unsigned shade = 0; shade < RAIN_SHADES; ++shade) {
             unsigned char rgb[3];
-            rain_color(layer, shade, rgb);
+            rain_color(view->rain.settings, layer, shade, rgb);
             XRenderColor color = {rgb[0] * 257u, rgb[1] * 257u, rgb[2] * 257u, 65535};
             if (!XftColorAllocValue(display, view->attributes.visual, view->attributes.colormap,
                                     &color, &view->colors[layer][shade])) return 0;
@@ -119,11 +119,53 @@ static Window parse_window(const char *text) {
     return errno || *end ? None : (Window)id;
 }
 
+static unsigned parse_percent(const char *text, unsigned minimum, unsigned maximum) {
+    if (!*text || text[strspn(text, "0123456789")]) return 0;
+    errno = 0;
+    unsigned long number = strtoul(text, NULL, 10);
+    return !errno && number >= minimum && number <= maximum ? (unsigned)number : 0;
+}
+
+static int parse_color(const char *text, uint32_t *color) {
+    if (*text == '#') ++text;
+    if (strlen(text) != 6 || strspn(text, "0123456789abcdefABCDEF") != 6) return 0;
+    *color = (uint32_t)strtoul(text, NULL, 16);
+    return 1;
+}
+
+static void usage(FILE *stream, const char *name) {
+    fprintf(stream, "Usage: %s [--fullscreen | -root | -window-id XID] "
+        "[--speed %d-%d] [--density %d-%d] [--color RRGGBB]\n",
+        name, RAIN_MIN_SPEED, RAIN_MAX_SPEED, RAIN_MIN_DENSITY, RAIN_MAX_DENSITY);
+}
+
 int main(int argc, char **argv) {
+    View view = {0};
+    view.rain.settings = rain_default_settings();
     const char *target = getenv("XSCREENSAVER_WINDOW");
     int fullscreen = 0, embedded = target && *target;
     for (int i = 1; i < argc; ++i) {
-        if (!strcmp(argv[i], "--fullscreen")) {
+        if (!strcmp(argv[i], "--help")) {
+            usage(stdout, argv[0]);
+            return 0;
+        } else if (!strcmp(argv[i], "--speed") && i + 1 < argc) {
+            view.rain.settings.speed = parse_percent(argv[++i], RAIN_MIN_SPEED, RAIN_MAX_SPEED);
+            if (!view.rain.settings.speed) {
+                usage(stderr, argv[0]);
+                return 1;
+            }
+        } else if (!strcmp(argv[i], "--density") && i + 1 < argc) {
+            view.rain.settings.density = parse_percent(argv[++i], RAIN_MIN_DENSITY, RAIN_MAX_DENSITY);
+            if (!view.rain.settings.density) {
+                usage(stderr, argv[0]);
+                return 1;
+            }
+        } else if (!strcmp(argv[i], "--color") && i + 1 < argc) {
+            if (!parse_color(argv[++i], &view.rain.settings.color)) {
+                usage(stderr, argv[0]);
+                return 1;
+            }
+        } else if (!strcmp(argv[i], "--fullscreen")) {
             fullscreen = 1;
         } else if (!strcmp(argv[i], "-root")) {
             embedded = 1;
@@ -131,12 +173,11 @@ int main(int argc, char **argv) {
             embedded = 1;
             target = argv[++i];
         } else {
-            fprintf(stderr, "Usage: %s [--fullscreen | -root | -window-id XID]\n", argv[0]);
+            usage(stderr, argv[0]);
             return 1;
         }
     }
 
-    View view = {0};
     if (embedded) {
         view.window = parse_window(target);
         if (!view.window) {

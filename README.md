@@ -70,6 +70,18 @@ Press a key or click the window to exit. A Wayland session can run the standalon
 
 [XScreenSaver manual](https://manpages.debian.org/unstable/xscreensaver/xscreensaver.1.en.html)
 
+## Animation settings
+
+- **macOS**. Select Matrix Rain in System Settings, open **Options**, and choose **Save** to keep your changes.
+- **Windows**. Select Matrix Rain in **Screen Saver Settings**, open **Settings**, and choose **OK** to keep your changes.
+- **Linux**. Open a terminal in the extracted folder containing `matrix-rain` and run the command below. For XScreenSaver, add the same flags after `-root` in the Matrix Rain entry in `~/.xscreensaver`.
+
+```sh
+./matrix-rain --fullscreen --speed 140 --density 65 --color 28B7FF
+```
+
+Speed ranges from 25% to 300%. Density ranges from 25% to 150% and changes both the number of streams and the length of their trails. Color accepts any six-digit RGB hex value. The defaults are 100% speed, 100% density, and neon green (`64FF1F`). Use **Reset** in the macOS or Windows dialog, or omit the flags on Linux, to restore the defaults.
+
 ## Uninstall
 
 - **Windows**. In Screen Saver Settings, select **(None)** or another screen saver and click **Apply**. Then delete the installed `.scr` from the folder where you kept it.

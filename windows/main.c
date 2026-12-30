@@ -1,11 +1,14 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
+#include <commctrl.h>
+#include <commdlg.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <wchar.h>
 
 #include "../common/rain.h"
+#include "resource.h"
 
 static Rain rain;
 static HFONT fonts[RAIN_LAYERS];
@@ -14,7 +17,105 @@ static HBITMAP bitmap, original_bitmap;
 static HWND preview_host;
 static BOOL closing;
 static POINT starting_mouse;
-static ULONGLONG started, last_frame;
+static ULONGLONG started, last_frame, last_settings_check;
+
+static const WCHAR settings_key[] = L"Software\\MatrixRain";
+
+static RainSettings load_settings(void) {
+    RainSettings settings = rain_default_settings();
+    DWORD values[3];
+    DWORD size = sizeof(values);
+    if (RegGetValueW(HKEY_CURRENT_USER, settings_key, L"Settings", RRF_RT_REG_BINARY,
+                     NULL, values, &size) == ERROR_SUCCESS && size == sizeof(values)) {
+        settings = rain_valid_settings((RainSettings){values[0], values[1], values[2]});
+    }
+    return settings;
+}
+
+static BOOL save_settings(RainSettings settings) {
+    DWORD values[] = {settings.speed, settings.density, settings.color};
+    return RegSetKeyValueW(HKEY_CURRENT_USER, settings_key, L"Settings", REG_BINARY,
+                          values, sizeof(values)) == ERROR_SUCCESS;
+}
+
+static void update_settings_labels(HWND dialog, RainSettings settings) {
+    WCHAR label[16];
+    swprintf(label, 16, L"%u%%", settings.speed);
+    SetDlgItemTextW(dialog, IDC_RAIN_SPEED_VALUE, label);
+    swprintf(label, 16, L"%u%%", settings.density);
+    SetDlgItemTextW(dialog, IDC_RAIN_DENSITY_VALUE, label);
+    swprintf(label, 16, L"#%06lX", (unsigned long)settings.color);
+    SetDlgItemTextW(dialog, IDC_RAIN_COLOR, label);
+}
+
+static void set_settings_controls(HWND dialog, RainSettings settings) {
+    SendDlgItemMessageW(dialog, IDC_RAIN_SPEED, TBM_SETPOS, TRUE, settings.speed);
+    SendDlgItemMessageW(dialog, IDC_RAIN_DENSITY, TBM_SETPOS, TRUE, settings.density);
+    update_settings_labels(dialog, settings);
+}
+
+static INT_PTR CALLBACK settings_dialog(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam) {
+    if (message == WM_INITDIALOG) {
+        RainSettings *settings = (RainSettings *)lparam;
+        SetWindowLongPtrW(dialog, DWLP_USER, (LONG_PTR)settings);
+        SendDlgItemMessageW(dialog, IDC_RAIN_SPEED, TBM_SETRANGE, TRUE,
+            MAKELPARAM(RAIN_MIN_SPEED, RAIN_MAX_SPEED));
+        SendDlgItemMessageW(dialog, IDC_RAIN_DENSITY, TBM_SETRANGE, TRUE,
+            MAKELPARAM(RAIN_MIN_DENSITY, RAIN_MAX_DENSITY));
+        set_settings_controls(dialog, *settings);
+        return TRUE;
+    }
+
+    RainSettings *settings = (RainSettings *)GetWindowLongPtrW(dialog, DWLP_USER);
+    if (!settings) return FALSE;
+
+    if (message == WM_HSCROLL) {
+        settings->speed = (unsigned)SendDlgItemMessageW(dialog, IDC_RAIN_SPEED, TBM_GETPOS, 0, 0);
+        settings->density = (unsigned)SendDlgItemMessageW(dialog, IDC_RAIN_DENSITY, TBM_GETPOS, 0, 0);
+        update_settings_labels(dialog, *settings);
+        return TRUE;
+    }
+    if (message == WM_COMMAND) {
+        switch (LOWORD(wparam)) {
+            case IDC_RAIN_COLOR: {
+                static COLORREF custom_colors[16];
+                CHOOSECOLORW picker = {0};
+                picker.lStructSize = sizeof(picker);
+                picker.hwndOwner = dialog;
+                picker.rgbResult = RGB(settings->color >> 16, settings->color >> 8, settings->color);
+                picker.lpCustColors = custom_colors;
+                picker.Flags = CC_RGBINIT | CC_FULLOPEN;
+                if (ChooseColorW(&picker)) {
+                    settings->color = (uint32_t)GetRValue(picker.rgbResult) << 16 |
+                                      (uint32_t)GetGValue(picker.rgbResult) << 8 |
+                                      GetBValue(picker.rgbResult);
+                    update_settings_labels(dialog, *settings);
+                }
+                return TRUE;
+            }
+            case IDC_RAIN_RESET:
+                *settings = rain_default_settings();
+                set_settings_controls(dialog, *settings);
+                return TRUE;
+            case IDOK:
+                if (save_settings(*settings)) {
+                    EndDialog(dialog, IDOK);
+                } else {
+                    MessageBoxW(dialog, L"Could not save the settings.", L"Matrix Rain",
+                                MB_OK | MB_ICONERROR);
+                }
+                return TRUE;
+            case IDCANCEL:
+                EndDialog(dialog, IDCANCEL);
+                return TRUE;
+        }
+    }
+    if (message == WM_CLOSE) {
+        EndDialog(dialog, IDCANCEL);
+        return TRUE;
+    }
+    return FALSE;
+}
 
 static void release_buffer(void) {
     if (buffer) {
@@ -29,7 +130,7 @@ static void paint_glyph(void *context, int x, int y, unsigned layer,
                         unsigned shade, RainGlyph glyph) {
     HDC dc = context;
     unsigned char rgb[3];
-    rain_color(layer, shade, rgb);
+    rain_color(rain.settings, layer, shade, rgb);
     SelectObject(dc, fonts[layer]);
     SetTextColor(dc, RGB(rgb[0], rgb[1], rgb[2]));
     WCHAR text = rain_alphabet[glyph.index];
@@ -82,7 +183,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
     switch (message) {
         case WM_CREATE:
             GetCursorPos(&starting_mouse);
-            last_frame = started = GetTickCount64();
+            last_settings_check = last_frame = started = GetTickCount64();
             for (unsigned layer = 0; layer < RAIN_LAYERS; ++layer) {
                 int size = preview_host ? (rain_font_sizes[layer] + 1) / 2 : rain_font_sizes[layer];
                 fonts[layer] = CreateFontW(-size, 0, 0, 0, FW_SEMIBOLD,
@@ -108,6 +209,10 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
                 }
             }
             ULONGLONG now = GetTickCount64();
+            if (preview_host && now - last_settings_check >= 1000) {
+                rain.settings = load_settings();
+                last_settings_check = now;
+            }
             rain_advance(&rain, (now - last_frame) / 1000.0);
             last_frame = now;
             InvalidateRect(window, NULL, FALSE);
@@ -196,9 +301,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, LPWSTR command, int 
     }
     LocalFree(args);
     if (mode == L'c' || mode == L'C') {
-        MessageBoxW(IsWindow(parent) ? parent : NULL, L"Matrix Rain has no configuration options.",
-                    L"Matrix Rain", MB_OK | MB_ICONINFORMATION);
-        return 0;
+        INITCOMMONCONTROLSEX controls = {sizeof(controls), ICC_BAR_CLASSES};
+        if (!InitCommonControlsEx(&controls)) return 1;
+        RainSettings settings = load_settings();
+        return DialogBoxParamW(instance, MAKEINTRESOURCEW(IDD_RAIN_SETTINGS),
+            IsWindow(parent) ? parent : NULL, settings_dialog, (LPARAM)&settings) == -1;
     }
     if (mode == L'p' || mode == L'P') {
         if (!IsWindow(parent)) return 1;
@@ -209,6 +316,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, LPWSTR command, int 
         if (mode != L's' && mode != L'S') return 1;
         SetProcessDPIAware();
     }
+    rain.settings = load_settings();
     WNDCLASSW type = {0};
     type.lpfnWndProc = window_proc;
     type.hInstance = instance;
